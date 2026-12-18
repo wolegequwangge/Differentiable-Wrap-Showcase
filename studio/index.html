@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morph Studio — Multi-view portraits</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f2f1ec;--sub:#a9acad;--line:#3b3e40;--key:#e6ee83}
+body{margin:auto;width:min(1200px,93%);font:16px/1.45 Arial,"PingFang SC",sans-serif;background:#111314;color:var(--ink)}
+button,a{color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+button{background:none;padding:0;border:0}
+button:hover,a:hover{color:var(--key)}
+:focus-visible{outline:2px solid var(--key);outline-offset:4px}
+header,nav,.modes,.angles,.title{display:flex;align-items:center;gap:1.45rem}
+header{height:72px;border-bottom:1px solid var(--line);justify-content:space-between}
+header b{font-size:21px;letter-spacing:-.05em}
+nav,footer,.hint{font-size:14px;color:var(--sub)}
+main{display:grid;grid-template-columns:31% minmax(0,1fr);gap:6%;padding:34px 0}
+h1{font:normal clamp(32px,3.5vw,52px)/1.05 Georgia,serif;letter-spacing:-.04em;margin:7px 0 18px}
+:lang(zh) h1{font:500 32px/1.2 system-ui}
+p{margin:0 0 26px;color:var(--sub);font-size:15px}
+#people{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#people button{position:relative;overflow:hidden;background:#181a1b}
+#people img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+#people span,.title span,.angles button{font:13px/1.2 ui-monospace,monospace}
+#people span{position:absolute;bottom:5px;left:5px;background:#111314;color:var(--ink);padding:3px 5px}
+#people [aria-pressed=true]{outline:2px solid var(--key);outline-offset:2px}
+#people [aria-pressed=true] span{background:var(--key);color:#131516}
+.title{justify-content:space-between;padding:22px 0 12px;color:var(--sub)}
+.modes{gap:0;justify-content:space-between;font-size:15px;color:var(--sub)}
+.modes button{padding:0 0 12px;border-bottom:2px solid transparent}
+.modes button[aria-pressed=true]{color:var(--ink);border-color:var(--key)}
+#stage{display:grid;place-items:center;position:relative;background:#181a1b;touch-action:pan-y;cursor:ew-resize;user-select:none}
+#stage img,#stage video{display:block;width:100%;height:clamp(410px,65vh,740px);object-fit:contain}
+#stage video{background:#101213;cursor:auto;touch-action:auto}
+[hidden]{display:none!important}
+.angles{gap:0;justify-content:space-between;padding:8px 0 0}
+.angles button{flex:1;color:var(--sub);padding:13px 0;position:relative}
+.angles button:before{content:'';display:block;margin:0 auto 10px;width:1px;height:7px;background:#797d80}
+.angles [aria-pressed=true]{color:var(--key)}
+.angles [aria-pressed=true]:before{background:var(--key);width:3px}
+.hint{text-align:center;margin:5px 0 0;font-size:13px}
+footer{padding:16px 0 28px;border-top:1px solid var(--line);font-size:12px}
+footer a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px){
+body{width:92%}header{height:56px}nav{gap:12px;font-size:12px}header b{font-size:17px}main{display:block;padding:16px 0}
+h1,aside p,.title{display:none}#people{grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:19px}
+#people span{font-size:10px;padding:1px 3px;bottom:2px;left:2px}
+#stage img,#stage video{height:min(92vw,59vh)}.modes{font-size:13px}.angles button{font-size:12px}
+}
+</style>
+</head>
+<body>
+<header><b>Morph Studio</b><nav><a href="../" data-zh="项目演示">Project film</a><a href="https://github.com/wolegequwangge/Differentiable-Wrap-Showcase">GitHub ↗</a><button id="lang">中文</button></nav></header>
+<main>
+<aside>
+<h1 data-zh="多视角人像">Multi-view portraits</h1>
+<p data-zh="选一个人，再切换角度和渲染模式。切换人物时保留当前视角。">Choose a portrait, then explore the same view across four reconstructions.</p>
+<div id="people"></div>
+<div class="title"><span id="number"></span><span id="readout"></span></div>
+</aside>
+<section>
+<div class="modes">
+<button data-mode="material" data-zh="材质">Material</button>
+<button data-mode="gs" data-zh="原色 GS">Camera GS</button>
+<button data-mode="wire" data-zh="线框">Wireframe</button>
+<button data-mode="normal" data-zh="法线">Normals</button>
+<button data-mode="film" data-zh="▶ 视频">▶ Video</button>
+</div>
+<div id="stage"><img id="shot" draggable="false" alt=""><video id="film" controls playsinline hidden preload="none"></video></div>
+<div class="angles" id="angles"></div>
+<p class="hint" id="hint" data-zh="左右拖动或点选角度 · 7 个预渲染视角">Drag sideways or select an angle · 7 pre-rendered views</p>
+</section>
+</main>
+<footer><span data-zh="非商业研究展示。由多视角照片拟合并渲染。">Noncommercial research. Reconstructed and rendered from </span>
+<a href="https://github.com/facebookresearch/multiface">MultiFace</a> © Meta Platforms, Inc. · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a> · <a href="https://github.com/openai/codex/discussions/68256" data-zh="方法与讨论">Method &amp; discussion</a></footer>
+<script>
+const el=id=>document.getElementById(id);
+const shot=el('shot'),film=el('film'),stage=el('stage'),people=el('people'),angles=el('angles');
+const modes=[...document.querySelectorAll('[data-mode]')];
+const subjects=['01','02','03','04'],views=[-90,-60,-30,0,30,60,90];
+let person=0,mode='material',view=3,start=null,zh=navigator.language.startsWith('zh');
+const degree=v=>(v>0?'+':'')+v+'°';
+const path=(i,m,v)=>subjects[i]+'/'+m+'_'+v+'.webp';
+function select(list,active){[...list].forEach(b=>b.setAttribute('aria-pressed',b===active))}
+function refresh(){
+ const video=mode==='film',subject=subjects[person],angle=views[view];
+ const active=modes.find(b=>b.dataset.mode===mode);
+ select(people.children,people.children[person]);select(modes,active);select(angles.children,angles.children[view]);
+ el('number').textContent=(zh?'人物 ':'Portrait ')+subject;
+ el('readout').textContent=video?'MP4':active.textContent+' / '+degree(angle);
+ if(!video||film.getAttribute('src')!==subject+'/clip.mp4')film.pause();
+ film.hidden=!video;shot.hidden=angles.hidden=el('hint').hidden=video;
+ if(video){
+   if(film.getAttribute('src')!==subject+'/clip.mp4'){
+     film.poster=path(person,'material',0);film.src=subject+'/clip.mp4';film.preload='metadata';
+   }
+ }else{
+   shot.alt=el('number').textContent+' · '+el('readout').textContent;
+   shot.src=path(person,mode,angle);
+ }
+}
+for(const [i,id] of subjects.entries()){
+ const b=document.createElement('button');b.innerHTML='<img alt="" src="'+path(i,'material',0)+'"><span>'+id+'</span>';
+ b.onclick=()=>{person=i;refresh()};people.append(b);
+}
+views.forEach((v,i)=>{const b=document.createElement('button');b.textContent=degree(v);b.onclick=()=>{view=i;refresh()};angles.append(b)});
+modes.forEach(b=>b.onclick=()=>{mode=b.dataset.mode;refresh()});
+stage.onpointerdown=e=>{if(mode==='film'||!e.isPrimary)return;start=[e.clientX,view];stage.setPointerCapture(e.pointerId)};
+stage.onpointermove=e=>{if(!start||mode==='film')return;const v=Math.max(0,Math.min(6,start[1]+Math.round((e.clientX-start[0])/(stage.clientWidth*.13))));if(v!==view){view=v;refresh()}};
+stage.onlostpointercapture=stage.onpointercancel=stage.onpointerup=()=>start=null;
+document.addEventListener('keydown',e=>{
+ if(mode==='film'||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+ e.preventDefault();view=Math.max(0,Math.min(6,view+(e.key==='ArrowRight'?1:-1)));refresh()
+});
+function language(){
+ document.documentElement.lang=zh?'zh':'en';el('lang').textContent=zh?'EN':'中文';
+ document.querySelectorAll('[data-zh]').forEach(x=>{x.dataset.en??=x.textContent;x.textContent=zh?x.dataset.zh:x.dataset.en});
+ refresh();
+}
+el('lang').onclick=()=>{zh=!zh;language()};language();
+</script>
+</body></html>
